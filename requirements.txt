@@ -1,0 +1,14 @@
+huggingface_hub
+transformers
+torch
+xgboost
+lightgbm
+shap
+ortools
+openai
+fastapi
+uvicorn
+pandas
+scikit-learn
+supabase
+python-dotenv

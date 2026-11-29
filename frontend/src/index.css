@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+@theme {
+  /* ── Court-Inspired Color Palette ── */
+  --color-court-brown: #2E1A12;
+  --color-court-brown-light: #4A2E1F;
+  --color-parchment: #FAF3EA;
+  --color-parchment-dark: #F0E6D6;
+  --color-brass: #B58124;
+  --color-brass-light: #D4A843;
+  --color-brass-muted: #8B6914;
+
+  /* Status Semantics */
+  --color-tier-critical: #DC2626;
+  --color-tier-critical-bg: #FEF2F2;
+  --color-tier-high: #EA580C;
+  --color-tier-high-bg: #FFF7ED;
+  --color-tier-medium: #CA8A04;
+  --color-tier-medium-bg: #FEFCE8;
+  --color-tier-routine: #4B5563;
+  --color-tier-routine-bg: #F9FAFB;
+
+  /* Live Status */
+  --color-status-hearing: #059669;
+  --color-status-hearing-bg: #ECFDF5;
+  --color-status-next: #2563EB;
+  --color-status-next-bg: #EFF6FF;
+  --color-status-waiting: #6B7280;
+  --color-status-waiting-bg: #F9FAFB;
+  --color-status-adjourned: #9333EA;
+  --color-status-adjourned-bg: #FAF5FF;
+  --color-status-spilled: #DC2626;
+
+  /* Surfaces */
+  --color-surface-white: #FFFFFF;
+  --color-surface-muted: #F8F6F3;
+  --color-surface-elevated: #FFFFFF;
+  --color-border-default: #E5DFD6;
+  --color-border-strong: #C9BFA8;
+
+  /* Typography */
+  --font-heading: 'Newsreader', 'Georgia', serif;
+  --font-body: 'Plus Jakarta Sans', 'system-ui', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Consolas', monospace;
+  --font-odia: 'Noto Sans Oriya', sans-serif;
+}
+
+/* ── Base Typography ── */
+body {
+  font-family: var(--font-body);
+  color: var(--color-court-brown);
+  background-color: var(--color-parchment);
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-heading);
+}
+
+/* ── Reduced Motion ── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ── Skeleton Shimmer ── */
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--color-parchment-dark) 25%, var(--color-parchment) 50%, var(--color-parchment-dark) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  border-radius: 4px;
+}
+
+/* ── Scrollbar styling ── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-parchment);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-court-brown-light);
+}
