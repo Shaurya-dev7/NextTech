@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Menu, X, ChevronDown } from 'lucide-react';
+import { Menu, X, ChevronDown, Wifi, WifiOff } from 'lucide-react';
 import { CourtEmblem } from './CourtEmblem';
-import { useApp } from '../context/AppContext';
+import { useApp } from '../context/useApp';
 import type { DistrictCode } from '../types';
 
 const NAV_LINKS = [
@@ -21,15 +21,17 @@ const DISTRICT_LABELS: Record<DistrictCode, string> = {
 
 export function Navbar() {
   const { pathname } = useLocation();
-  const { district, setDistrict, activeRole } = useApp();
+  const { district, setDistrict, activeRole, isBackendOffline, health, refreshHealth } = useApp();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [districtOpen, setDistrictOpen] = useState(false);
+
+  const nemotronReady = health?.nemotronMode === 'nvidia_nim';
 
   return (
     <>
       <header className="sticky top-0 z-40 bg-surface-white border-b border-border-default shadow-sm">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="flex h-16 items-center justify-between">
+          <div className="flex h-16 items-center justify-between gap-2">
             {/* Left: Emblem + Title */}
             <Link to="/" className="flex items-center gap-3 shrink-0">
               <CourtEmblem size={36} />
@@ -59,8 +61,39 @@ export function Navbar() {
               })}
             </nav>
 
-            {/* Right: District + Role + Hamburger */}
+            {/* Right: System Status + District + Role + Hamburger */}
             <div className="flex items-center gap-2">
+              {/* System Status Pill */}
+              <button
+                type="button"
+                onClick={() => refreshHealth()}
+                title={
+                  isBackendOffline
+                    ? 'Backend /api service unreachable — click to retry'
+                    : `FastAPI Connected (${health?.stateStoreMode}) • ${health?.casesLoaded?.toLocaleString() ?? 1000} Odisha Cases • Nemotron ${nemotronReady ? 'NIM Ready' : 'Fallback'}`
+                }
+                className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium border transition-colors ${
+                  isBackendOffline
+                    ? 'bg-tier-high-bg text-tier-high border-tier-high/30 hover:bg-tier-high/10'
+                    : 'bg-status-hearing-bg text-status-hearing border-status-hearing/30 hover:bg-status-hearing/10'
+                }`}
+              >
+                {isBackendOffline ? (
+                  <>
+                    <WifiOff size={12} />
+                    <span>API Offline</span>
+                  </>
+                ) : (
+                  <>
+                    <Wifi size={12} />
+                    <span>
+                      Live &bull; {(health?.casesLoaded ?? 1000).toLocaleString()} Cases &bull;{' '}
+                      {nemotronReady ? 'Nemotron' : 'Fallback'}
+                    </span>
+                  </>
+                )}
+              </button>
+
               {/* District Switcher */}
               <div className="relative">
                 <button
@@ -91,10 +124,14 @@ export function Navbar() {
                 )}
               </div>
 
-              {/* Role Pill */}
-              <span className="hidden md:inline-flex px-2.5 py-1 rounded-full text-xs font-mono font-medium bg-brass/10 text-brass-muted border border-brass/20">
+              {/* Role Pill (Links to Switch Role) */}
+              <Link
+                to="/login"
+                title="Switch active judicial role"
+                className="hidden md:inline-flex px-2.5 py-1 rounded-full text-xs font-mono font-medium bg-brass/10 text-brass-muted border border-brass/20 hover:bg-brass/20 transition-colors"
+              >
                 {activeRole.replace('_', ' ')}
-              </span>
+              </Link>
 
               {/* Login */}
               <Link
@@ -140,6 +177,15 @@ export function Navbar() {
               </button>
             </div>
             <nav className="p-4 space-y-1">
+              <div className="px-3 py-2 mb-2 rounded-md border border-border-default bg-parchment/50 text-xs font-mono">
+                {isBackendOffline ? (
+                  <span className="text-tier-high">Start FastAPI on :8000 (Offline Fallback)</span>
+                ) : (
+                  <span className="text-status-hearing">
+                    Backend Live &bull; {(health?.casesLoaded ?? 1000).toLocaleString()} Cases
+                  </span>
+                )}
+              </div>
               {NAV_LINKS.map((link) => {
                 const active = pathname === link.to || (link.to !== '/' && pathname.startsWith(link.to));
                 return (

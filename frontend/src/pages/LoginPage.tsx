@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Shield, CheckCircle2, UserCheck } from 'lucide-react';
 import { CourtEmblem } from '../components/CourtEmblem';
-import { useApp } from '../context/AppContext';
+import { useApp } from '../context/useApp';
 import type { UserRole, DistrictCode } from '../types';
 
 const DEMO_ROLES: {
@@ -44,7 +44,7 @@ const DEMO_ROLES: {
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { activeRole, setActiveRole, district, setDistrict, addToast } = useApp();
+  const { activeRole, setActiveRole, district, setDistrict, addToast, isBackendOffline, health } = useApp();
   const [email, setEmail] = useState('dlsa.bbsr@odishajudiciary.gov.in');
   const [password, setPassword] = useState('••••••••••••');
   const [submitting, setSubmitting] = useState(false);
@@ -140,7 +140,7 @@ export function LoginPage() {
           <div className="flex items-start gap-2.5 p-3 rounded-lg bg-parchment border border-border-default text-xs text-court-brown-light">
             <Shield size={16} className="text-brass-muted shrink-0 mt-0.5" />
             <p>
-              In pilot sandbox mode (<code className="font-mono">VITE_USE_MOCK_API=true</code>), you can switch roles instantaneously on the right to evaluate all permissions.
+              Runtime store: <code className="font-mono">{isBackendOffline ? 'mock_fallback' : (health?.stateStoreMode ?? 'local_csv')}</code>. Selected role &amp; district are persisted locally and sent via <code className="font-mono">X-Demo-Role</code> headers to FastAPI audit logs.
             </p>
           </div>
         </div>

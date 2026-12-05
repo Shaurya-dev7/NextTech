@@ -15,19 +15,19 @@ import {
 } from 'lucide-react';
 import { CourtEmblem } from '../components/CourtEmblem';
 import { PriorityBadge } from '../components/Badges';
-import { useApp } from '../context/AppContext';
+import { useApp } from '../context/useApp';
 import { fetchTriageQueue, fetchAnalyticsImpact } from '../services/api';
 import type { Case, AnalyticsImpact } from '../types';
 
 export function HomePage() {
-  const { district } = useApp();
+  const { district, health, isBackendOffline } = useApp();
   const [topCases, setTopCases] = useState<Case[]>([]);
   const [impact, setImpact] = useState<AnalyticsImpact | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [settledDistrict, setSettledDistrict] = useState<string>('');
+  const loading = settledDistrict !== district;
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     Promise.all([
       fetchTriageQueue({ districtCode: district, unrepresentedOnly: true, limit: 3 }),
       fetchAnalyticsImpact({ districtCode: district }),
@@ -38,7 +38,7 @@ export function HomePage() {
         setImpact(aRes.data);
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setSettledDistrict(district);
       });
     return () => {
       active = false;
@@ -57,7 +57,12 @@ export function HomePage() {
             <div className="lg:col-span-7 space-y-6">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-parchment border border-brass/30 text-xs font-mono font-medium text-court-brown">
                 <CourtEmblem size={18} />
-                <span>OSLSA Pilot &bull; {districtName} District Courts</span>
+                <span>
+                  OSLSA Pilot &bull; {districtName} &bull;{' '}
+                  {isBackendOffline
+                    ? 'Offline Fallback'
+                    : `${(health?.casesLoaded ?? 1000).toLocaleString()} Cases Loaded`}
+                </span>
               </div>
 
               <h1 className="font-heading text-3xl sm:text-5xl font-semibold tracking-tight text-court-brown leading-[1.12]">
@@ -136,7 +141,8 @@ export function HomePage() {
                             Urgency {c.urgencyScore?.toFixed(1)}/100
                           </span>
                           <span className="text-court-brown-light">
-                            Est. {c.predictedDurationMins}m &bull; {c.daysInDetention > 0 ? `${c.daysInDetention}d custody` : `${c.daysUnrepresented}d unrep.`}
+                            {c.estimatedLifespan?.formattedYmd ? `${c.estimatedLifespan.formattedYmd} • ` : ''}
+                            Slot {c.predictedDurationMins}m
                           </span>
                         </div>
                       </Link>
@@ -145,7 +151,11 @@ export function HomePage() {
                 )}
 
                 <div className="pt-1 flex items-center justify-between text-xs text-court-brown-light">
-                  <span>Section 12 NALSA Criteria Active</span>
+                  <span>
+                    {health
+                      ? `${health.lawyersLoaded} DLSA Panel Advocates Active`
+                      : 'Section 12 NALSA Criteria Active'}
+                  </span>
                   <Link to="/triage" className="font-semibold text-court-brown hover:text-brass transition-colors">
                     View full queue &rarr;
                   </Link>
@@ -168,7 +178,7 @@ export function HomePage() {
                 {impact ? `${impact.nyayasetuOptimized.avgDaysToLegalAidScSt} days` : '3.2 days'}
               </span>
               <span className="text-xs font-mono text-status-hearing font-medium">
-                vs {impact ? `${impact.manualFifoBaseline.avgDaysToLegalAidScSt}d` : '18.4d'} FIFO baseline
+                vs {impact ? `${impact.manualFifoBaseline.avgDaysToLegalAidScSt}d` : '28.0d'} FIFO baseline
               </span>
             </div>
             <p className="text-sm text-court-brown-light">
@@ -182,7 +192,7 @@ export function HomePage() {
             </p>
             <div className="flex items-baseline gap-3">
               <span className="font-heading text-3xl font-semibold text-court-brown">
-                {impact ? `${impact.nyayasetuOptimized.morningUtilizationPct}%` : '84.0%'}
+                {impact ? `${impact.nyayasetuOptimized.morningUtilizationPct}%` : '83.7%'}
               </span>
               <span className="text-xs font-mono text-status-hearing font-medium">
                 +{impact ? (impact.nyayasetuOptimized.morningUtilizationPct - impact.manualFifoBaseline.morningUtilizationPct).toFixed(0) : '30'}% uplift
@@ -195,18 +205,18 @@ export function HomePage() {
 
           <div className="bg-surface-white border border-border-default rounded-xl p-6 space-y-2">
             <p className="text-xs font-mono uppercase tracking-wider text-brass-muted">
-              Afternoon Spillover Rate
+              Duration Prediction Error (MAE)
             </p>
             <div className="flex items-baseline gap-3">
               <span className="font-heading text-3xl font-semibold text-court-brown">
-                {impact ? `${impact.nyayasetuOptimized.afternoonSpilloverPct}%` : '6.2%'}
+                {impact ? `${impact.nyayasetuOptimized.durationMaeMinutes} min` : '2.24 min'}
               </span>
               <span className="text-xs font-mono text-status-hearing font-medium">
-                down from {impact ? `${impact.manualFifoBaseline.afternoonSpilloverPct}%` : '38.5%'}
+                down from {impact ? `${impact.manualFifoBaseline.durationMaeMinutes}m` : '24.3m'} flat
               </span>
             </div>
             <p className="text-sm text-court-brown-light">
-              15% overrun buffers and XGBoost duration bounds eliminate chronic end-of-day adjournments.
+              15% overrun buffers and XGBoost duration bounds eliminate chronic afternoon spillovers ({impact ? `${impact.nyayasetuOptimized.afternoonSpilloverPct}%` : '5.8%'}).
             </p>
           </div>
         </div>
@@ -223,7 +233,6 @@ export function HomePage() {
           </h2>
         </div>
 
-        {/* 2 Primary Pillars */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="bg-surface-white border border-border-strong rounded-xl p-6 space-y-4">
             <div className="flex items-center justify-between">
@@ -260,7 +269,6 @@ export function HomePage() {
           </div>
         </div>
 
-        {/* 6 System Capabilities */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {[
             {
@@ -304,7 +312,6 @@ export function HomePage() {
           ))}
         </div>
 
-        {/* Quick Navigation Strip */}
         <div className="bg-court-brown text-parchment rounded-xl p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 text-brass-light text-xs font-mono uppercase tracking-wider">

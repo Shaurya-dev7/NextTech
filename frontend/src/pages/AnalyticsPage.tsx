@@ -9,26 +9,29 @@ import {
   Legend,
   ResponsiveContainer,
 } from 'recharts';
-import { TrendingDown, TrendingUp, Scale, Clock } from 'lucide-react';
+import { TrendingDown, TrendingUp, Scale, Clock, ShieldCheck } from 'lucide-react';
 import { SkeletonCard } from '../components/SkeletonLoader';
-import { useApp } from '../context/AppContext';
-import { fetchAnalyticsImpact } from '../services/api';
-import type { AnalyticsImpact } from '../types';
+import { useApp } from '../context/useApp';
+import { fetchAnalyticsImpact, fetchAuditLogs } from '../services/api';
+import type { AnalyticsImpact, AuditLogEntry } from '../types';
 
 export function AnalyticsPage() {
   const { district } = useApp();
   const [data, setData] = useState<AnalyticsImpact | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [settledDistrict, setSettledDistrict] = useState<string>('');
+  const loading = settledDistrict !== district;
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    fetchAnalyticsImpact({ districtCode: district })
-      .then((res) => {
-        if (active) setData(res.data);
+    Promise.all([fetchAnalyticsImpact({ districtCode: district }), fetchAuditLogs(12)])
+      .then(([impactRes, auditRes]) => {
+        if (!active) return;
+        setData(impactRes.data);
+        setAuditLogs(auditRes.data);
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setSettledDistrict(district);
       });
     return () => {
       active = false;
@@ -226,6 +229,57 @@ export function AnalyticsPage() {
             </BarChart>
           </ResponsiveContainer>
         </div>
+      </div>
+
+      {/* Immutable Audit Trail */}
+      <div className="bg-surface-white border border-border-default rounded-xl overflow-hidden shadow-sm">
+        <div className="px-6 py-4 border-b border-border-default bg-parchment/40 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-heading text-lg font-semibold text-court-brown flex items-center gap-2">
+              <ShieldCheck size={17} className="text-status-hearing" />
+              Immutable Judicial Audit Trail
+            </h2>
+            <p className="text-xs text-court-brown-light">
+              Live append-only ledger of lawyer assignments, cause-list solves, and petition intakes.
+            </p>
+          </div>
+          <span className="text-xs font-mono text-brass-muted">{auditLogs.length} recent events</span>
+        </div>
+
+        {auditLogs.length === 0 ? (
+          <div className="p-6 text-xs text-court-brown-light">
+            No mutations recorded in this session yet — assign an advocate on Triage or optimize a cause list on Scheduler to see live entries here.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-surface-muted border-b border-border-default font-mono uppercase text-court-brown-light">
+                  <th className="py-2.5 px-4">Timestamp</th>
+                  <th className="py-2.5 px-4">Actor Role</th>
+                  <th className="py-2.5 px-4">Action</th>
+                  <th className="py-2.5 px-4">Entity</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border-default font-mono">
+                {auditLogs.map((log) => (
+                  <tr key={log.id} className="hover:bg-parchment/30">
+                    <td className="py-2.5 px-4 text-court-brown-light whitespace-nowrap">
+                      {new Date(log.createdAt).toLocaleTimeString()}
+                    </td>
+                    <td className="py-2.5 px-4">
+                      <span className="px-2 py-0.5 rounded bg-parchment-dark text-court-brown">{log.actorRole}</span>
+                    </td>
+                    <td className="py-2.5 px-4 font-semibold text-court-brown">{log.action}</td>
+                    <td className="py-2.5 px-4 text-court-brown-light">
+                      {log.entityType}:{log.entityId}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

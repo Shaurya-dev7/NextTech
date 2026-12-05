@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Clock, Languages, Send, ShieldCheck, Scale } from 'lucide-react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Clock, Languages, Send, ShieldCheck, Scale, CalendarDays, UserCheck } from 'lucide-react';
 import { PriorityBadge } from '../components/Badges';
 import { SkeletonCard } from '../components/SkeletonLoader';
 import { EmptyState } from '../components/EmptyState';
-import { useApp } from '../context/AppContext';
+import { useApp } from '../context/useApp';
 import { fetchCaseById, previewNotification } from '../services/api';
 import type { Case, NotificationPreview } from '../types';
 
 export function CaseDetailPage() {
   const { caseId } = useParams<{ caseId: string }>();
+  const navigate = useNavigate();
   const { addToast } = useApp();
   const [item, setItem] = useState<Case | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
+  const [settledId, setSettledId] = useState<string>('');
+  const [notFoundId, setNotFoundId] = useState<string>('');
+  const loading = Boolean(caseId) && settledId !== caseId;
+  const notFound = Boolean(caseId) && notFoundId === caseId;
 
   // Bilingual Notification Preview
   const [alertLang, setAlertLang] = useState<'EN' | 'OR'>('OR');
@@ -23,17 +26,27 @@ export function CaseDetailPage() {
   useEffect(() => {
     if (!caseId) return;
     let active = true;
-    setLoading(true);
-    setNotFound(false);
     fetchCaseById(caseId)
       .then((res) => {
-        if (active) setItem(res.data);
+        if (!active) return;
+        setItem(res.data);
+        setNotFoundId('');
+        if (res.data.bilingualAlert) {
+          setPreview({
+            caseId: res.data.id,
+            english: res.data.bilingualAlert.english,
+            odia: res.data.bilingualAlert.odia,
+            dispatchStatus: 'PREVIEWED',
+          });
+        } else {
+          setPreview(null);
+        }
       })
       .catch(() => {
-        if (active) setNotFound(true);
+        if (active) setNotFoundId(caseId);
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setSettledId(caseId);
       });
     return () => {
       active = false;
@@ -70,7 +83,7 @@ export function CaseDetailPage() {
           title="Case Record Not Found"
           description="The requested CNR or Case UUID could not be located in this jurisdiction."
           actionLabel="Back to Case Registry"
-          onAction={() => window.history.back()}
+          onAction={() => navigate('/cases')}
         />
       </div>
     );
@@ -83,7 +96,7 @@ export function CaseDetailPage() {
       </Link>
 
       {/* Dossier Header */}
-      <div className="bg-surface-white border border-border-strong rounded-xl p-6 space-y-4">
+      <div className="bg-surface-white border border-border-strong rounded-xl p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-3">
@@ -95,13 +108,26 @@ export function CaseDetailPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-4 text-right">
+          <div className="flex flex-wrap items-center gap-6 text-left sm:text-right">
+            <div>
+              <p className="text-xs text-court-brown-light flex items-center sm:justify-end gap-1">
+                <CalendarDays size={12} className="text-brass" /> Est. Case Lifespan
+              </p>
+              <p className="font-heading text-xl font-bold text-court-brown">
+                {item.estimatedLifespan?.formattedYmd || `${item.caseAgeDays} Days`}
+              </p>
+              {item.estimatedLifespan?.rangeFormatted && (
+                <p className="text-[11px] font-mono text-court-brown-light">
+                  {item.estimatedLifespan.rangeFormatted}
+                </p>
+              )}
+            </div>
             <div>
               <p className="text-xs text-court-brown-light">Urgency Score</p>
               <p className="font-heading text-2xl font-bold text-court-brown">{item.urgencyScore?.toFixed(1)}/100</p>
             </div>
             <div>
-              <p className="text-xs text-court-brown-light">Est. Hearing</p>
+              <p className="text-xs text-court-brown-light">Next Hearing Slot</p>
               <p className="font-mono text-xl font-bold text-court-brown">
                 ~{item.predictedDurationMins}m <span className="text-xs font-normal">&plusmn;{item.durationConfidenceMins}m</span>
               </p>
@@ -110,7 +136,7 @@ export function CaseDetailPage() {
         </div>
 
         {/* Statutory Metadata Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-border-default text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-border-default text-xs">
           <div>
             <p className="text-court-brown-light">Stage</p>
             <p className="font-mono font-semibold text-court-brown">{item.hearingStage}</p>
@@ -122,9 +148,9 @@ export function CaseDetailPage() {
             </p>
           </div>
           <div>
-            <p className="text-court-brown-light">Legal Aid Counsel</p>
-            <p className={`font-mono font-semibold ${item.hasLawyer ? 'text-status-hearing' : 'text-tier-critical'}`}>
-              {item.hasLawyer ? 'Assigned' : `Unrepresented (${item.daysUnrepresented}d)`}
+            <p className="text-court-brown-light">Live Queue Position</p>
+            <p className="font-mono font-semibold text-court-brown">
+              {item.livePosition ? `Item #${item.livePosition} (${item.callingWindow})` : 'Not on active board'}
             </p>
           </div>
           <div>
@@ -133,6 +159,31 @@ export function CaseDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* Assigned Advocate Card (if present) */}
+      {item.assignedLawyer && (
+        <div className="bg-status-hearing-bg/50 border border-status-hearing/30 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-status-hearing/15 text-status-hearing flex items-center justify-center">
+              <UserCheck size={18} />
+            </div>
+            <div>
+              <p className="text-xs font-mono uppercase text-status-hearing font-semibold">Assigned DLSA Panel Advocate</p>
+              <p className="font-heading text-base font-semibold text-court-brown">{item.assignedLawyer.fullName}</p>
+              <p className="text-xs font-mono text-court-brown-light">
+                {item.assignedLawyer.barEnrollmentNo} &bull; {item.assignedLawyer.yearsExperience} yrs experience
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {item.assignedLawyer.specializations.map((sp) => (
+              <span key={sp} className="px-2.5 py-0.5 rounded bg-surface-white border border-border-default text-xs font-mono text-court-brown">
+                {sp}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Petition Summary + SHAP Waterfall */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -149,7 +200,7 @@ export function CaseDetailPage() {
             </div>
           </div>
 
-          {/* Bilingual EN / Odia Alert Preview */}
+          {/* Bilingual EN / Odia Alert Card */}
           <div className="bg-surface-white border border-border-default rounded-xl p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-heading text-lg font-semibold text-court-brown flex items-center gap-2">
@@ -207,18 +258,19 @@ export function CaseDetailPage() {
 
           <div className="space-y-3.5">
             {(item.shapExplanation ?? []).map((s) => {
-              const widthPct = Math.min(100, Math.abs(s.value) * 3);
+              const signed = s.signedValue ?? (s.direction === 'negative' ? -s.value : s.value);
+              const widthPct = Math.min(100, Math.abs(signed) * 3.5);
               return (
                 <div key={s.feature} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-medium text-court-brown">{s.label}</span>
-                    <span className={`font-mono font-semibold ${s.direction === 'positive' ? 'text-tier-critical' : 'text-status-hearing'}`}>
-                      {s.direction === 'positive' ? `+${s.value.toFixed(1)}` : s.value.toFixed(1)}
+                    <span className={`font-mono font-semibold ${signed >= 0 ? 'text-tier-critical' : 'text-status-hearing'}`}>
+                      {signed >= 0 ? `+${signed.toFixed(2)}` : signed.toFixed(2)}
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-parchment-dark overflow-hidden">
                     <div
-                      className={`h-full rounded-full ${s.direction === 'positive' ? 'bg-tier-critical' : 'bg-status-hearing'}`}
+                      className={`h-full rounded-full ${signed >= 0 ? 'bg-tier-critical' : 'bg-status-hearing'}`}
                       style={{ width: `${widthPct}%` }}
                     />
                   </div>

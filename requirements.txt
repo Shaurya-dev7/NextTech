@@ -8,7 +8,11 @@ ortools
 openai
 fastapi
 uvicorn
+pydantic
 pandas
+numpy
 scikit-learn
+joblib
+httpx
 supabase
 python-dotenv

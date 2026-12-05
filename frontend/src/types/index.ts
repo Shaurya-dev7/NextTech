@@ -1,5 +1,5 @@
 // ─── NyayaSetu Odisha — Core TypeScript Types ───
-// Matches PRD Section 5 DB Schema + Section 6 API Contracts
+// Aligned with live FastAPI backend (src/app/main.py) & PRD schemas
 
 // ── Enums ──
 export type DistrictCode = 'KHORDHA_BBSR' | 'CUTTACK';
@@ -49,27 +49,43 @@ export type LiveStatus =
 
 export type LawyerAvailability = 'AVAILABLE' | 'ON_LEAVE' | 'AT_CAPACITY';
 export type AssignmentStatus = 'ACTIVE' | 'COMPLETED' | 'REASSIGNED';
-export type OfficerDecision = 'PENDING' | 'ACCEPTED' | 'OVERRIDDEN';
 
-// ── Interfaces ──
+// ── Health & Live Inference ──
+export interface SystemHealth {
+  status: string;
+  modelsReady: boolean;
+  models: Record<string, boolean>;
+  stateStoreMode: string;
+  firebaseMode: string;
+  nemotronMode: string;
+  casesLoaded: number;
+  lawyersLoaded: number;
+}
 
-export interface User {
-  id: string;
-  firebaseUid: string;
-  email: string;
+export interface LifespanEstimate {
+  totalDays: number;
+  years: number;
+  months: number;
+  days: number;
+  formattedYmd: string;
+  rangeFormatted: string;
+}
+
+export interface AssignedLawyerSummary {
+  lawyerId: string;
   fullName: string;
-  role: UserRole;
-  districtCode: DistrictCode | 'ALL';
-  preferredLang: Language;
-  isActive: boolean;
-  createdAt: string;
+  barEnrollmentNo: string;
+  specializations: string[];
+  yearsExperience: number;
 }
 
 export interface ShapFactor {
   feature: string;
   label: string;
   value: number;
+  signedValue?: number;
   direction: 'positive' | 'negative';
+  rawValue?: unknown;
 }
 
 export interface Case {
@@ -77,9 +93,12 @@ export interface Case {
   cnrNumber: string;
   districtCode: DistrictCode;
   courtEstablishment: string;
-  caseType: CaseType;
+  caseType: CaseType | string;
+  canonicalCaseType?: string;
+  caseDomain?: string;
   actsSections: string;
-  hearingStage: HearingStage;
+  hearingStage: HearingStage | string;
+  canonicalPurpose?: string;
   caseSummaryText: string;
   documentStoragePath: string | null;
   filingDate: string;
@@ -91,6 +110,8 @@ export interface Case {
   vulnerableCategories: VulnerableCategory[];
   annualIncomeInr: number | null;
   isEligibleLegalAid: boolean;
+  eligibilityReasons?: string;
+  districtMlRank?: number | null;
   adjournmentCount: number;
   numWitnesses: number;
   numParties: number;
@@ -99,7 +120,12 @@ export interface Case {
   priorityTier: PriorityTier | null;
   predictedDurationMins: number | null;
   durationConfidenceMins: number | null;
+  estimatedLifespan?: LifespanEstimate | null;
   shapExplanation: ShapFactor[] | null;
+  assignedLawyer?: AssignedLawyerSummary | null;
+  livePosition?: number | null;
+  callingWindow?: string | null;
+  bilingualAlert?: { english: string; odia: string } | null;
   status: CaseStatus;
   version: number;
   createdAt: string;
@@ -111,7 +137,7 @@ export interface Lawyer {
   barEnrollmentNo: string;
   fullName: string;
   districtCode: DistrictCode;
-  specializations: CaseType[];
+  specializations: string[];
   yearsExperience: number;
   currentActiveCases: number;
   maxCaseload: number;
@@ -157,12 +183,12 @@ export interface CauseListSlot {
   positionOrder: number;
   estimatedStartTime: string;
   estimatedEndTime: string;
+  callingWindow?: string;
   predictedDurationMins: number;
   actualDurationMins: number | null;
   liveStatus: LiveStatus;
   version: number;
   updatedAt: string;
-  // Joined fields for display
   cnrNumber?: string;
   caseType?: string;
   actsSections?: string;
@@ -170,13 +196,21 @@ export interface CauseListSlot {
   lawyerName?: string;
 }
 
+export interface AgentEscalation {
+  caseId: string;
+  cnrNumber: string;
+  note: string;
+}
+
 export interface AgentRecommendation {
   recommendationId: string;
   recommendedCaseId: string;
   cnrNumber: string;
   mlRankBeforeAgent: number;
+  overrideApplied?: boolean;
   emergencyFlags: string[];
   justification: string;
+  topEscalations?: AgentEscalation[];
   modelUsed: string;
   wasFallback: boolean;
   latencyMs: number;
@@ -186,10 +220,11 @@ export interface LawyerMatch {
   lawyerId: string;
   fullName: string;
   barEnrollmentNo: string;
-  specializations: CaseType[];
+  specializations: string[];
   yearsExperience: number;
   currentActiveCases: number;
   maxCaseload: number;
+  activeCaseloadRatio?: number;
   matchScore: number;
   specializationMatch: boolean;
   experienceMargin: number;
@@ -198,9 +233,26 @@ export interface LawyerMatch {
 export interface ScheduleMetrics {
   morningUtilizationPct: number;
   afternoonUtilizationPct: number;
+  morningBufferRemainingMins?: number;
+  afternoonBufferRemainingMins?: number;
   scheduledCount: number;
   deferredOverflowCount: number;
+  routineQuotaTargetPct?: number;
+  routineQuotaAchievedPct?: number;
+  morningShortRoutineCount?: number;
+  avgPriorityAgingBonus?: number;
   solverTimeMs: number;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  actorUserId: string;
+  actorRole: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  afterState: Record<string, unknown>;
+  createdAt: string;
 }
 
 export interface AnalyticsImpact {
@@ -237,6 +289,7 @@ export interface PublicDisplaySlot {
   liveStatus: LiveStatus;
   estimatedStartTime: string;
   estimatedEndTime: string;
+  callingWindow?: string;
   casesAhead: number;
 }
 
@@ -248,8 +301,40 @@ export interface PublicTrackResult {
   liveStatus: LiveStatus;
   estimatedStartTime: string;
   estimatedEndTime: string;
+  callingWindow?: string;
   casesAhead: number;
   scheduleDate: string;
+}
+
+export interface PredictRequestPayload {
+  cnr_number?: string;
+  district_code: DistrictCode;
+  canonical_case_type: string;
+  case_domain: string;
+  canonical_purpose: string;
+  case_summary_text: string;
+  days_in_detention: number;
+  is_in_detention: number;
+  has_lawyer: number;
+  days_unrepresented: number;
+  adjournment_count: number;
+  sc_st: 'NONE' | 'SC' | 'ST';
+  bpl: number;
+  is_woman: number;
+  annual_income_inr: number;
+  is_eligible_legal_aid: number;
+  num_witnesses?: number;
+  num_parties?: number;
+  case_age_days?: number;
+}
+
+export interface PredictResponse {
+  cnrNumber: string;
+  estimatedLifespan: LifespanEstimate;
+  estimatedHearingMins: number;
+  urgencyScore: number;
+  priorityTier: PriorityTier;
+  topShapReasons: ShapFactor[];
 }
 
 // ── API Envelope ──

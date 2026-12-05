@@ -9,13 +9,19 @@ import {
   Sun,
   Briefcase,
   Clock,
+  Scale,
 } from 'lucide-react';
 import { LiveStatusBadge } from '../components/Badges';
 import { SkeletonTable } from '../components/SkeletonLoader';
 import { EmptyState } from '../components/EmptyState';
-import { useApp } from '../context/AppContext';
-import { fetchCourtrooms, generateSchedule, updateSlotStatus } from '../services/api';
-import type { Courtroom, CauseListSlot, ScheduleMetrics, SittingMode, LiveStatus } from '../types';
+import { useApp } from '../context/useApp';
+import {
+  fetchCourtrooms,
+  fetchCauseList,
+  generateSchedule,
+  recalculateSchedule,
+} from '../services/api';
+import type { Courtroom, CauseListSlot, ScheduleMetrics, SittingMode } from '../types';
 
 export function SchedulerPage() {
   const { district, activeRole, addToast } = useApp();
@@ -26,9 +32,10 @@ export function SchedulerPage() {
 
   const [slots, setSlots] = useState<CauseListSlot[]>([]);
   const [metrics, setMetrics] = useState<ScheduleMetrics | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [settledRoomId, setSettledRoomId] = useState('');
   const [optimizing, setOptimizing] = useState(false);
   const [updatingSlotId, setUpdatingSlotId] = useState<string | null>(null);
+  const loading = !selectedRoomId || settledRoomId !== selectedRoomId;
 
   useEffect(() => {
     let active = true;
@@ -44,6 +51,27 @@ export function SchedulerPage() {
     };
   }, [district]);
 
+  useEffect(() => {
+    if (!selectedRoomId) return;
+    let active = true;
+    fetchCauseList(selectedRoomId)
+      .then((res) => {
+        if (!active) return;
+        setSlots(res.data.slots);
+        setMetrics(res.data.metrics);
+        setSittingMode(res.data.sittingMode);
+      })
+      .catch(() => {
+        if (active) addToast({ type: 'error', title: 'Schedule Load Error', message: 'Failed to load courtroom cause list.' });
+      })
+      .finally(() => {
+        if (active) setSettledRoomId(selectedRoomId);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedRoomId, addToast]);
+
   const handleGenerate = async (modeOverride?: SittingMode) => {
     if (!selectedRoomId) return;
     const mode = modeOverride ?? sittingMode;
@@ -53,47 +81,22 @@ export function SchedulerPage() {
         courtroomId: selectedRoomId,
         scheduleDate,
         sittingMode: mode,
-        caseIds: ['c001-bbsr-bail-01', 'c010-bbsr-bail-02', 'c005-bbsr-civil-01', 'c003-bbsr-family-01', 'c009-bbsr-crim-01', 'c007-bbsr-exec-01'],
         bufferPct: 0.15,
       });
-
-      // Adjust displayed start/end times smoothly when Summer Morning mode is selected
-      const adjustedSlots = res.data.slots.map((s) => {
-        if (mode === 'SUMMER_MORNING') {
-          const shiftHours = (hhmm: string, delta: number) => {
-            const [h, m] = hhmm.split(':').map(Number);
-            const newH = String(h + delta).padStart(2, '0');
-            return `${newH}:${String(m).padStart(2, '0')}`;
-          };
-          return {
-            ...s,
-            estimatedStartTime: shiftHours(s.estimatedStartTime, -3),
-            estimatedEndTime: shiftHours(s.estimatedEndTime, -3),
-          };
-        }
-        return s;
-      });
-
-      setSlots(adjustedSlots);
+      setSlots(res.data.slots);
       setMetrics(res.data.metrics);
       addToast({
         type: 'success',
-        title: 'Cause List Optimized',
-        message: `Packed ${adjustedSlots.length} hearings in ${res.data.metrics.solverTimeMs}ms (${mode === 'SUMMER_MORNING' ? 'Summer Morning' : 'Standard'} sitting).`,
+        title: 'Cause List Optimized (OR-Tools CP-SAT)',
+        message: `Packed ${res.data.slots.length} hearings in ${res.data.metrics.solverTimeMs}ms (${mode === 'SUMMER_MORNING' ? 'Summer Morning' : 'Standard'}).`,
       });
     } catch {
       addToast({ type: 'error', title: 'Solver Error', message: 'Could not optimize daily cause list.' });
     } finally {
       setOptimizing(false);
-      setLoading(false);
+      setSettledRoomId(selectedRoomId);
     }
   };
-
-  useEffect(() => {
-    if (selectedRoomId) {
-      handleGenerate();
-    }
-  }, [selectedRoomId]);
 
   const handleSittingToggle = (mode: SittingMode) => {
     setSittingMode(mode);
@@ -102,9 +105,8 @@ export function SchedulerPage() {
 
   const handleLiveTrigger = async (
     slot: CauseListSlot,
-    newStatus: LiveStatus,
+    eventType: 'SETTLED_EARLY' | 'ADJOURNED' | 'OVERRUN',
     actualMins?: number,
-    shiftDeltaMins = 0,
   ) => {
     if (activeRole !== 'courtmaster' && activeRole !== 'admin') {
       addToast({
@@ -116,61 +118,23 @@ export function SchedulerPage() {
     }
     setUpdatingSlotId(slot.id);
     try {
-      await updateSlotStatus(slot.id, {
-        liveStatus: newStatus,
+      const res = await recalculateSchedule({
+        courtroomId: selectedRoomId,
+        triggerCaseId: slot.caseId,
+        eventType,
         actualDurationMins: actualMins,
-        expectedVersion: slot.version,
       });
-
-      // Ripple downstream calling windows locally for immediate UX feedback
-      const shiftTime = (hhmm: string, delta: number) => {
-        const [h, m] = hhmm.split(':').map(Number);
-        const total = Math.max(0, h * 60 + m + delta);
-        return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-      };
-
-      setSlots((prev) => {
-        let passedTarget = false;
-        let promotedNext = false;
-        return prev.map((s) => {
-          if (s.id === slot.id) {
-            passedTarget = true;
-            return {
-              ...s,
-              liveStatus: newStatus,
-              actualDurationMins: actualMins ?? s.actualDurationMins,
-              version: s.version + 1,
-            };
-          }
-          if (passedTarget && s.session === slot.session && s.liveStatus !== 'COMPLETED') {
-            let nextStatus = s.liveStatus;
-            if ((newStatus === 'COMPLETED' || newStatus === 'ADJOURNED') && !promotedNext && s.liveStatus === 'UP_NEXT') {
-              nextStatus = 'HEARING_NOW';
-              promotedNext = true;
-            }
-            return {
-              ...s,
-              liveStatus: nextStatus,
-              estimatedStartTime: shiftTime(s.estimatedStartTime, shiftDeltaMins),
-              estimatedEndTime: shiftTime(s.estimatedEndTime, shiftDeltaMins),
-            };
-          }
-          return s;
-        });
-      });
-
+      setSlots(res.data.slots);
+      setMetrics(res.data.metrics);
       addToast({
         type: 'success',
-        title: `Slot #${slot.positionOrder} Updated`,
-        message:
-          shiftDeltaMins < 0
-            ? `Finished early — downstream windows pulled forward by ${Math.abs(shiftDeltaMins)} mins.`
-            : shiftDeltaMins > 0
-            ? `Overrun logged — downstream windows shifted +${shiftDeltaMins} mins & synced to Display Board.`
-            : `Marked ${newStatus.replace('_', ' ')} and synced to Display Board.`,
+        title: `Slot #${slot.positionOrder} Recalculated`,
+        message: res.data.pulledCaseId
+          ? `Event ${eventType} applied & pulled waiting case into freed morning slack.`
+          : `Event ${eventType} applied — calling windows updated & synced to Display Board.`,
       });
     } catch {
-      addToast({ type: 'error', title: 'Update Failed', message: 'Could not update slot status.' });
+      addToast({ type: 'error', title: 'Recalculation Failed', message: 'Could not recalculate cause list.' });
     } finally {
       setUpdatingSlotId(null);
     }
@@ -179,18 +143,19 @@ export function SchedulerPage() {
   const morningSlots = slots.filter((s) => s.session === 'MORNING');
   const afternoonSlots = slots.filter((s) => s.session === 'AFTERNOON');
 
-  const renderSessionBoard = (title: string, windowLabel: string, utilPct: number, items: CauseListSlot[]) => (
+  const renderSessionBoard = (title: string, windowLabel: string, utilPct: number, bufLeft: number | undefined, items: CauseListSlot[]) => (
     <div className="bg-surface-white border border-border-default rounded-xl overflow-hidden shadow-sm flex flex-col">
       <div className="p-4 border-b border-border-default bg-parchment/50 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="font-heading text-lg font-semibold text-court-brown">{title}</h2>
-            <p className="text-xs font-mono text-court-brown-light">{windowLabel} &bull; 15% Overrun Buffer Enforced</p>
+            <p className="text-xs font-mono text-court-brown-light">
+              {windowLabel} &bull; 15% Buffer{bufLeft !== undefined ? ` (${bufLeft}m remaining)` : ''}
+            </p>
           </div>
           <span className="font-mono text-sm font-bold text-court-brown">{utilPct.toFixed(0)}% Utilized</span>
         </div>
 
-        {/* Utilization & 15% Buffer Meter */}
         <div className="h-2.5 rounded-full bg-parchment-dark overflow-hidden flex">
           <div
             className="bg-status-hearing transition-all duration-300"
@@ -236,12 +201,11 @@ export function SchedulerPage() {
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-court-brown-light">
                 <span className="inline-flex items-center gap-1 text-court-brown font-semibold">
                   <Clock size={13} className="text-brass-muted" />
-                  {slot.estimatedStartTime} &ndash; {slot.estimatedEndTime} ({slot.predictedDurationMins}m est.)
+                  {slot.callingWindow || `${slot.estimatedStartTime} – ${slot.estimatedEndTime}`} ({slot.predictedDurationMins}m est.)
                 </span>
                 <span>{slot.hearingStage}</span>
               </div>
 
-              {/* Live Re-Schedule Triggers */}
               {slot.liveStatus !== 'COMPLETED' && slot.liveStatus !== 'ADJOURNED' && (
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
@@ -249,19 +213,18 @@ export function SchedulerPage() {
                     onClick={() =>
                       handleLiveTrigger(
                         slot,
-                        'COMPLETED',
+                        'SETTLED_EARLY',
                         Math.max(5, slot.predictedDurationMins - 10),
-                        -10,
                       )
                     }
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-status-hearing-bg text-status-hearing border border-status-hearing/30 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
                   >
                     <CheckCircle2 size={12} />
-                    Completed Early (-10m)
+                    Mark Settled Early
                   </button>
                   <button
                     disabled={updatingSlotId !== null}
-                    onClick={() => handleLiveTrigger(slot, 'HEARING_NOW', undefined, 15)}
+                    onClick={() => handleLiveTrigger(slot, 'OVERRUN', slot.predictedDurationMins + 15)}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-tier-high-bg text-tier-high border border-tier-high/30 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
                   >
                     <FastForward size={12} />
@@ -269,7 +232,7 @@ export function SchedulerPage() {
                   </button>
                   <button
                     disabled={updatingSlotId !== null}
-                    onClick={() => handleLiveTrigger(slot, 'ADJOURNED', 5, -slot.predictedDurationMins + 5)}
+                    onClick={() => handleLiveTrigger(slot, 'ADJOURNED', 5)}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-status-adjourned-bg text-status-adjourned border border-status-adjourned/30 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
                   >
                     <PauseCircle size={12} />
@@ -324,14 +287,14 @@ export function SchedulerPage() {
             className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-court-brown text-parchment text-sm font-semibold hover:bg-court-brown-light disabled:opacity-60 transition-colors active:scale-[0.98]"
           >
             <Play size={14} />
-            {optimizing ? 'Solving CP-SAT...' : 'Generate Optimized Cause List'}
+            {optimizing ? 'Solving CP-SAT...' : 'Optimize Cause List'}
           </button>
         </div>
       </div>
 
       {/* Sitting Mode & Metrics Strip */}
       <div className="bg-surface-white border border-border-default rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-mono uppercase text-court-brown-light mr-1">Odisha Sitting Mode:</span>
           <button
             onClick={() => handleSittingToggle('STANDARD')}
@@ -358,12 +321,26 @@ export function SchedulerPage() {
         </div>
 
         {metrics && (
-          <div className="flex flex-wrap items-center gap-4 text-xs font-mono">
+          <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
+            {metrics.routineQuotaAchievedPct !== undefined && (
+              <span
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-status-hearing-bg text-status-hearing border border-status-hearing/25 font-semibold"
+                title="Human-Equity Policy: minimum 20–25% of courtroom minutes reserved for routine litigants"
+              >
+                <Scale size={12} />
+                Routine Quota: {metrics.routineQuotaAchievedPct.toFixed(1)}% / &ge;{metrics.routineQuotaTargetPct ?? 22}%
+              </span>
+            )}
+            {metrics.morningShortRoutineCount !== undefined && (
+              <span className="px-2 py-1 rounded bg-parchment text-court-brown border border-border-default">
+                Early Morning Short: <strong>{metrics.morningShortRoutineCount}</strong>
+              </span>
+            )}
             <span className="text-court-brown">
               Scheduled: <strong>{metrics.scheduledCount}</strong>
             </span>
             <span className="text-status-hearing">
-              Spillover: <strong>{metrics.deferredOverflowCount}</strong>
+              Deferred: <strong>{metrics.deferredOverflowCount}</strong>
             </span>
             <span className="text-court-brown-light">
               Solver: <strong>{metrics.solverTimeMs}ms</strong>
@@ -378,8 +355,8 @@ export function SchedulerPage() {
       ) : slots.length === 0 ? (
         <EmptyState
           title="No Cause List Generated"
-          description="Click Generate Optimized Cause List to run OR-Tools packing."
-          actionLabel="Generate Schedule"
+          description="Click Optimize Cause List to run OR-Tools packing."
+          actionLabel="Optimize Cause List"
           onAction={() => handleGenerate()}
         />
       ) : (
@@ -388,12 +365,14 @@ export function SchedulerPage() {
             'Morning Session',
             sittingMode === 'SUMMER_MORNING' ? '07:30 AM – 10:00 AM' : '11:00 AM – 01:30 PM',
             metrics?.morningUtilizationPct ?? 84,
+            metrics?.morningBufferRemainingMins,
             morningSlots,
           )}
           {renderSessionBoard(
             'Afternoon Session',
             sittingMode === 'SUMMER_MORNING' ? '10:30 AM – 01:00 PM' : '02:00 PM – 05:00 PM',
-            metrics?.afternoonUtilizationPct ?? 78.5,
+            metrics?.afternoonUtilizationPct ?? 80,
+            metrics?.afternoonBufferRemainingMins,
             afternoonSlots,
           )}
         </div>

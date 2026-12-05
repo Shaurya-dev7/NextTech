@@ -1,9 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, useCallback, type FormEvent } from 'react';
 import { Monitor, Search, Maximize2, Minimize2, ShieldCheck, Clock } from 'lucide-react';
 import { LiveStatusBadge } from '../components/Badges';
 import { SkeletonTable } from '../components/SkeletonLoader';
 import { EmptyState } from '../components/EmptyState';
-import { useApp } from '../context/AppContext';
+import { useApp } from '../context/useApp';
 import { fetchCourtrooms, fetchPublicDisplay, trackCase } from '../services/api';
 import type { Courtroom, PublicDisplaySlot, PublicTrackResult } from '../types';
 
@@ -12,11 +12,15 @@ export function DisplayBoardPage() {
   const [courtrooms, setCourtrooms] = useState<Courtroom[]>([]);
   const [selectedRoomId, setSelectedRoomId] = useState<string>('');
   const [slots, setSlots] = useState<PublicDisplaySlot[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [settledRoomId, setSettledRoomId] = useState<string>('');
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
   const [kioskMode, setKioskMode] = useState(false);
+  const [autoRefresh, setAutoRefresh] = useState(true);
+
+  const loading = Boolean(selectedRoomId) && settledRoomId !== selectedRoomId;
 
   // Public CNR Track
-  const [cnrInput, setCnrInput] = useState('ODKH010078912026');
+  const [cnrInput, setCnrInput] = useState('');
   const [tracking, setTracking] = useState(false);
   const [trackResult, setTrackResult] = useState<PublicTrackResult | null>(null);
   const [trackError, setTrackError] = useState<string | null>(null);
@@ -35,21 +39,46 @@ export function DisplayBoardPage() {
     };
   }, [district]);
 
+  const loadBoard = useCallback((roomId: string) => {
+    if (!roomId) return;
+    fetchPublicDisplay(roomId)
+      .then((res) => {
+        setSlots(res.data);
+        setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+        if (res.data.length > 0) {
+          setCnrInput((prev) => prev || res.data[0].cnrNumber);
+        }
+      })
+      .finally(() => {
+        setSettledRoomId(roomId);
+      });
+  }, []);
+
   useEffect(() => {
     if (!selectedRoomId) return;
     let active = true;
-    setLoading(true);
     fetchPublicDisplay(selectedRoomId)
       .then((res) => {
-        if (active) setSlots(res.data);
+        if (!active) return;
+        setSlots(res.data);
+        setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+        if (res.data.length > 0) {
+          setCnrInput((prev) => prev || res.data[0].cnrNumber);
+        }
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setSettledRoomId(selectedRoomId);
       });
     return () => {
       active = false;
     };
   }, [selectedRoomId]);
+
+  useEffect(() => {
+    if (!autoRefresh || !selectedRoomId) return;
+    const id = setInterval(() => loadBoard(selectedRoomId), 15000);
+    return () => clearInterval(id);
+  }, [autoRefresh, selectedRoomId, loadBoard]);
 
   const handleTrack = async (e: FormEvent) => {
     e.preventDefault();
@@ -64,9 +93,13 @@ export function DisplayBoardPage() {
     try {
       const res = await trackCase(cleaned);
       setTrackResult(res.data);
-      addToast({ type: 'info', title: `Located ${cleaned}`, message: `Item #${res.data.positionOrder} (${res.data.estimatedStartTime} – ${res.data.estimatedEndTime})` });
+      addToast({
+        type: 'info',
+        title: `Located ${cleaned}`,
+        message: `Item #${res.data.positionOrder} (${res.data.estimatedStartTime} – ${res.data.estimatedEndTime})`,
+      });
     } catch (err: unknown) {
-      const msg = (err as { error?: { message?: string } })?.error?.message || 'Case not listed on today\'s board.';
+      const msg = (err as { error?: { message?: string } })?.error?.message || "Case not listed on today's board.";
       setTrackResult(null);
       setTrackError(msg);
     } finally {
@@ -92,7 +125,7 @@ export function DisplayBoardPage() {
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <select
             value={selectedRoomId}
             onChange={(e) => setSelectedRoomId(e.target.value)}
@@ -109,6 +142,21 @@ export function DisplayBoardPage() {
               </option>
             ))}
           </select>
+
+          <button
+            type="button"
+            onClick={() => setAutoRefresh(!autoRefresh)}
+            className={`inline-flex items-center gap-2 px-3 py-2 rounded-md text-xs font-mono font-semibold border transition-colors ${
+              autoRefresh
+                ? 'bg-status-hearing-bg text-status-hearing border-status-hearing/30'
+                : 'bg-surface-white text-court-brown-light border-border-default'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${autoRefresh ? 'bg-status-hearing animate-pulse' : 'bg-court-brown-light/40'}`}
+            />
+            {autoRefresh ? `Live 15s${lastSyncedAt ? ` • ${lastSyncedAt}` : ''}` : 'Auto-Refresh Off'}
+          </button>
 
           <button
             onClick={() => setKioskMode(!kioskMode)}
@@ -139,7 +187,7 @@ export function DisplayBoardPage() {
                 Item #{hearingNow.positionOrder} &mdash; {hearingNow.cnrNumber}
               </p>
               <p className={`text-sm font-mono ${kioskMode ? 'text-brass-light' : 'text-court-brown-light'}`}>
-                Window: {hearingNow.estimatedStartTime} &ndash; {hearingNow.estimatedEndTime} ({hearingNow.session} SESSION)
+                Window: {hearingNow.callingWindow || `${hearingNow.estimatedStartTime} – ${hearingNow.estimatedEndTime}`} ({hearingNow.session} SESSION)
               </p>
             </div>
           ) : (
@@ -160,7 +208,7 @@ export function DisplayBoardPage() {
                 Item #{upNext.positionOrder} &mdash; {upNext.cnrNumber}
               </p>
               <p className={`text-sm font-mono ${kioskMode ? 'text-brass-light' : 'text-court-brown-light'}`}>
-                Est. Calling: {upNext.estimatedStartTime} &ndash; {upNext.estimatedEndTime} ({upNext.session} SESSION)
+                Est. Calling: {upNext.callingWindow || `${upNext.estimatedStartTime} – ${upNext.estimatedEndTime}`} ({upNext.session} SESSION)
               </p>
             </div>
           ) : (
@@ -169,7 +217,7 @@ export function DisplayBoardPage() {
         </div>
       </div>
 
-      {/* Public CNR Lookup (hidden in Kiosk TV mode for clean corridor display) */}
+      {/* Public CNR Lookup */}
       {!kioskMode && (
         <section id="lookup" className="bg-surface-white border border-border-default rounded-xl p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -193,7 +241,7 @@ export function DisplayBoardPage() {
                 type="text"
                 value={cnrInput}
                 onChange={(e) => setCnrInput(e.target.value)}
-                placeholder="Enter CNR Number (e.g. ODKH010078912026)"
+                placeholder="Enter CNR Number (e.g. ODKH020068562018)"
                 className="w-full pl-9 pr-4 py-2.5 rounded-md border border-border-default bg-parchment/30 font-mono text-sm text-court-brown focus:outline-none focus:border-brass"
               />
             </div>
@@ -223,7 +271,7 @@ export function DisplayBoardPage() {
                   {trackResult.courtName} &bull; Item #{trackResult.positionOrder} ({trackResult.session} Session)
                 </p>
                 <p className="font-odia text-xs text-court-brown mt-1">
-                  ଆନୁମାନିକ ଡାକରା ସମୟ: <span className="font-mono font-semibold">{trackResult.estimatedStartTime} &ndash; {trackResult.estimatedEndTime}</span> | ଆଗରେ ମାମଲା: {trackResult.casesAhead}
+                  ଆନୁମାନିକ ଡାକରା ସମୟ: <span className="font-mono font-semibold">{trackResult.callingWindow || `${trackResult.estimatedStartTime} – ${trackResult.estimatedEndTime}`}</span> | ଆଗରେ ମାମଲା: {trackResult.casesAhead}
                 </p>
               </div>
               <div className="text-left sm:text-right shrink-0">
@@ -231,7 +279,7 @@ export function DisplayBoardPage() {
                   <Clock size={12} /> Estimated Window
                 </p>
                 <p className="font-mono text-lg font-bold text-court-brown">
-                  {trackResult.estimatedStartTime} &ndash; {trackResult.estimatedEndTime}
+                  {trackResult.callingWindow || `${trackResult.estimatedStartTime} – ${trackResult.estimatedEndTime}`}
                 </p>
                 <p className="text-xs font-mono text-brass-muted">
                   {trackResult.casesAhead} {trackResult.casesAhead === 1 ? 'case' : 'cases'} ahead
@@ -257,7 +305,7 @@ export function DisplayBoardPage() {
               Today&apos;s Daily Board ({slots.length} Matters)
             </span>
             <span className={`text-xs font-mono ${kioskMode ? 'text-brass-light' : 'text-court-brown-light'}`}>
-              Sync: Realtime Mirror Active
+              Privacy-Stripped Live Feed
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -288,7 +336,7 @@ export function DisplayBoardPage() {
                       {slot.session}
                     </td>
                     <td className={`py-3.5 px-4 font-mono font-medium ${kioskMode ? 'text-lg text-parchment' : 'text-sm text-court-brown'}`}>
-                      {slot.estimatedStartTime} &ndash; {slot.estimatedEndTime}
+                      {slot.callingWindow || `${slot.estimatedStartTime} – ${slot.estimatedEndTime}`}
                     </td>
                     <td className={`py-3.5 px-4 font-mono text-sm ${kioskMode ? 'text-parchment-dark/80' : 'text-court-brown-light'}`}>
                       {slot.casesAhead}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Sparkles,
@@ -10,13 +10,17 @@ import {
   AlertTriangle,
   ShieldAlert,
   Clock,
+  BrainCircuit,
+  Search,
 } from 'lucide-react';
 import { PriorityBadge } from '../components/Badges';
 import { SkeletonTable } from '../components/SkeletonLoader';
 import { EmptyState } from '../components/EmptyState';
-import { useApp } from '../context/AppContext';
+import { PredictCaseModal } from '../components/PredictCaseModal';
+import { useApp } from '../context/useApp';
 import {
   fetchTriageQueue,
+  fetchCaseById,
   suggestNextCase,
   fetchLawyerMatches,
   confirmAssignment,
@@ -26,10 +30,13 @@ import type { Case, PriorityTier, AgentRecommendation, LawyerMatch } from '../ty
 export function TriagePage() {
   const { district, activeRole, addToast } = useApp();
   const [cases, setCases] = useState<Case[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [totalCount, setTotalCount] = useState(0);
+  const [settledKey, setSettledKey] = useState('');
+  const [refreshTick, setRefreshTick] = useState(0);
   const [tierFilter, setTierFilter] = useState<PriorityTier | 'ALL'>('ALL');
   const [unrepOnly, setUnrepOnly] = useState(true);
   const [detentionOnly, setDetentionOnly] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
 
   // Nemotron AI Agent
   const [agentRec, setAgentRec] = useState<AgentRecommendation | null>(null);
@@ -39,6 +46,9 @@ export function TriagePage() {
   // Explainability Side Drawer
   const [drawerCase, setDrawerCase] = useState<Case | null>(null);
 
+  // Simulate / Predict Modal
+  const [predictOpen, setPredictOpen] = useState(false);
+
   // Lawyer Matcher Modal
   const [matchTargetCase, setMatchTargetCase] = useState<Case | null>(null);
   const [lawyerMatches, setLawyerMatches] = useState<LawyerMatch[]>([]);
@@ -46,37 +56,76 @@ export function TriagePage() {
   const [assigningLawyerId, setAssigningLawyerId] = useState<string | null>(null);
   const [overrideReason, setOverrideReason] = useState('');
 
-  const loadQueue = () => {
-    setLoading(true);
+  const requestKey = `${district}|${tierFilter}|${unrepOnly}|${refreshTick}`;
+  const loading = settledKey !== requestKey;
+
+  const refreshQueue = useCallback(() => {
+    setRefreshTick((t) => t + 1);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
     fetchTriageQueue({
       districtCode: district,
       priorityTier: tierFilter === 'ALL' ? undefined : tierFilter,
       unrepresentedOnly: unrepOnly,
-      limit: 50,
+      limit: 100,
     })
-      .then((res) => setCases(res.data.items))
-      .catch(() => {
-        addToast({ type: 'error', title: 'Queue Load Error', message: 'Failed to load priority queue.' });
+      .then((res) => {
+        if (!active) return;
+        setCases(res.data.items);
+        setTotalCount(res.data.total);
       })
-      .finally(() => setLoading(false));
-  };
+      .catch(() => {
+        if (active) addToast({ type: 'error', title: 'Queue Load Error', message: 'Failed to load priority queue.' });
+      })
+      .finally(() => {
+        if (active) setSettledKey(requestKey);
+      });
+    return () => {
+      active = false;
+    };
+  }, [district, tierFilter, unrepOnly, addToast, requestKey]);
 
   useEffect(() => {
-    loadQueue();
-    setAgentRec(null);
-    setAgentDismissed(false);
-  }, [district, tierFilter, unrepOnly]);
+    let active = true;
+    // Auto-load cached Nemotron triage result on district switch (fast, zero LLM re-bill)
+    suggestNextCase(district, false)
+      .then((res) => {
+        if (!active) return;
+        setAgentRec(res.data);
+        setAgentDismissed(false);
+      })
+      .catch(() => {
+        if (active) setAgentRec(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [district]);
+
+  useEffect(() => {
+    if (!drawerCase && !matchTargetCase) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (matchTargetCase) setMatchTargetCase(null);
+        else if (drawerCase) setDrawerCase(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawerCase, matchTargetCase]);
 
   const handleAskAgent = async () => {
     setAgentLoading(true);
     setAgentDismissed(false);
     try {
-      const res = await suggestNextCase(district);
+      const res = await suggestNextCase(district, true);
       setAgentRec(res.data);
       addToast({
         type: 'success',
         title: 'Nemotron Triage Complete',
-        message: `Recommended ${res.data.cnrNumber} (${res.data.latencyMs}ms)`,
+        message: `Recommended ${res.data.cnrNumber} via ${res.data.modelUsed} (${res.data.latencyMs}ms)`,
       });
     } catch {
       addToast({
@@ -131,34 +180,56 @@ export function TriagePage() {
         overrideReason: overrideReason.trim() || undefined,
         expectedCaseVersion: matchTargetCase.version,
       });
-      setCases((prev) =>
-        prev.map((x) =>
-          x.id === matchTargetCase.id ? { ...x, hasLawyer: true, status: 'ASSIGNED', version: x.version + 1 } : x,
-        ),
-      );
       addToast({
         type: 'success',
         title: 'Legal Aid Counsel Assigned',
         message: `${lawyer.fullName} assigned to ${matchTargetCase.cnrNumber}. Audit log recorded.`,
       });
       setMatchTargetCase(null);
-    } catch {
-      addToast({ type: 'error', title: 'Assignment Failed', message: 'Could not confirm assignment.' });
+      refreshQueue();
+    } catch (err: unknown) {
+      const msg = (err as { error?: { message?: string } })?.error?.message || 'Could not confirm assignment.';
+      addToast({ type: 'error', title: 'Assignment Failed', message: msg });
     } finally {
       setAssigningLawyerId(null);
     }
   };
 
-  const filteredCases = detentionOnly ? cases.filter((c) => c.isInDetention) : cases;
+  const handleAcceptAgentPick = async () => {
+    if (!agentRec) return;
+    if (recommendedCaseObj) {
+      handleOpenMatcher(recommendedCaseObj);
+      return;
+    }
+    try {
+      const res = await fetchCaseById(agentRec.recommendedCaseId);
+      handleOpenMatcher(res.data);
+    } catch {
+      addToast({ type: 'error', title: 'Case Unavailable', message: 'Could not load recommended case details.' });
+    }
+  };
+
+  const qLower = searchTerm.trim().toLowerCase();
+  const filteredCases = cases.filter((c) => {
+    if (detentionOnly && !c.isInDetention) return false;
+    if (!qLower) return true;
+    return (
+      c.cnrNumber.toLowerCase().includes(qLower) ||
+      c.courtEstablishment.toLowerCase().includes(qLower) ||
+      c.actsSections.toLowerCase().includes(qLower)
+    );
+  });
   const recommendedCaseObj = agentRec ? cases.find((c) => c.id === agentRec.recommendedCaseId) : null;
+  const criticalCount = cases.filter((c) => c.priorityTier === 'CRITICAL').length;
+  const detentionCount = cases.filter((c) => c.isInDetention).length;
 
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 py-8 space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <p className="text-xs font-mono uppercase tracking-wider text-brass-muted">
-            Section 12 NALSA / OSLSA Queue &bull; {district === 'KHORDHA_BBSR' ? 'Bhubaneswar (Khordha)' : 'Cuttack'}
+            Section 12 NALSA / OSLSA Queue &bull; {district === 'KHORDHA_BBSR' ? 'Bhubaneswar (Khordha)' : 'Cuttack'} ({totalCount} total)
           </p>
           <h1 className="font-heading text-2xl sm:text-3xl font-semibold text-court-brown">
             DLSA Legal Aid Priority Triage
@@ -167,12 +238,20 @@ export function TriagePage() {
 
         <div className="flex flex-wrap items-center gap-2.5">
           <button
-            onClick={loadQueue}
+            onClick={() => setPredictOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-brass/50 bg-parchment text-sm font-semibold text-court-brown hover:bg-parchment-dark transition-colors"
+          >
+            <BrainCircuit size={15} className="text-brass" />
+            Simulate / Predict New Case
+          </button>
+
+          <button
+            onClick={refreshQueue}
             disabled={loading}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-border-default bg-surface-white text-sm font-medium text-court-brown hover:bg-parchment-dark disabled:opacity-60 transition-colors"
           >
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-            Recalculate Queue
+            Refresh Queue
           </button>
 
           <button
@@ -181,7 +260,7 @@ export function TriagePage() {
             className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-court-brown text-parchment text-sm font-semibold hover:bg-court-brown-light disabled:opacity-60 transition-colors active:scale-[0.98]"
           >
             <Sparkles size={15} className="text-brass-light" />
-            {agentLoading ? 'Reviewing Top-15 Petitions...' : 'Ask AI Agent: Which Case Next?'}
+            {agentLoading ? 'Nemotron Reviewing Top 15...' : 'Ask Nemotron to Re-Evaluate Top 15'}
           </button>
         </div>
       </div>
@@ -190,12 +269,12 @@ export function TriagePage() {
       {agentRec && !agentDismissed && (
         <div className="bg-surface-white border-2 border-brass rounded-xl p-5 shadow-sm space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-brass/15 text-brass-muted text-xs font-mono font-semibold">
                 <Sparkles size={13} /> Nemotron Take-Next Recommendation
               </span>
               <span className="text-xs font-mono text-court-brown-light">
-                ML Rank #{agentRec.mlRankBeforeAgent} &rarr; #1 &bull; {agentRec.latencyMs}ms
+                ML Rank #{agentRec.mlRankBeforeAgent} &rarr; #1 &bull; {agentRec.modelUsed} &bull; {agentRec.latencyMs}ms
               </span>
             </div>
             <button
@@ -226,12 +305,27 @@ export function TriagePage() {
                 ))}
               </div>
               <p className="text-sm text-court-brown-light leading-relaxed">{agentRec.justification}</p>
+
+              {agentRec.topEscalations && agentRec.topEscalations.length > 0 && (
+                <div className="pt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {agentRec.topEscalations.map((esc) => (
+                    <Link
+                      key={esc.caseId}
+                      to={`/cases/${esc.caseId}`}
+                      className="block rounded-lg border border-border-default bg-parchment/60 px-3 py-2 hover:border-brass transition-colors"
+                    >
+                      <p className="font-mono text-[11px] font-bold text-court-brown">{esc.cnrNumber || esc.caseId}</p>
+                      <p className="text-[11px] text-court-brown-light line-clamp-2 mt-0.5">{esc.note}</p>
+                    </Link>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {recommendedCaseObj && !recommendedCaseObj.hasLawyer && (
+            {(!recommendedCaseObj || !recommendedCaseObj.hasLawyer) && (
               <div className="flex items-center gap-2 shrink-0">
                 <button
-                  onClick={() => handleOpenMatcher(recommendedCaseObj)}
+                  onClick={handleAcceptAgentPick}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brass text-court-brown text-sm font-semibold hover:bg-brass-light transition-colors"
                 >
                   <UserPlus size={15} />
@@ -243,47 +337,68 @@ export function TriagePage() {
         </div>
       )}
 
-      {/* Filter Bar */}
-      <div className="bg-surface-white border border-border-default rounded-lg p-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(['ALL', 'CRITICAL', 'HIGH', 'MEDIUM', 'ROUTINE'] as const).map((tier) => (
-            <button
-              key={tier}
-              onClick={() => setTierFilter(tier)}
-              className={`px-3 py-1.5 rounded-md text-xs font-mono font-semibold transition-colors ${
-                tierFilter === tier
-                  ? 'bg-court-brown text-parchment'
-                  : 'bg-parchment text-court-brown-light hover:bg-parchment-dark'
-              }`}
-            >
-              {tier}
-            </button>
-          ))}
+      {/* Filter & Search Bar */}
+      <div className="bg-surface-white border border-border-default rounded-lg p-3.5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(['ALL', 'CRITICAL', 'HIGH', 'MEDIUM', 'ROUTINE'] as const).map((tier) => (
+              <button
+                key={tier}
+                onClick={() => setTierFilter(tier)}
+                className={`px-3 py-1.5 rounded-md text-xs font-mono font-semibold transition-colors ${
+                  tierFilter === tier
+                    ? 'bg-court-brown text-parchment'
+                    : 'bg-parchment text-court-brown-light hover:bg-parchment-dark'
+                }`}
+              >
+                {tier}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 text-xs font-mono text-court-brown-light">
+            <span>Critical: <strong className="text-tier-critical">{criticalCount}</strong></span>
+            <span>In Custody: <strong className="text-court-brown">{detentionCount}</strong></span>
+            <span>Shown: <strong className="text-court-brown">{filteredCases.length}</strong></span>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-court-brown">
-          <label className="inline-flex items-center gap-2 cursor-pointer">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-border-default">
+          <div className="relative flex-1 max-w-md">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-court-brown-light" />
             <input
-              type="checkbox"
-              checked={unrepOnly}
-              onChange={(e) => setUnrepOnly(e.target.checked)}
-              className="accent-court-brown rounded"
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Filter queue by CNR, Court, or Act/Section..."
+              className="w-full pl-8 pr-3 py-1.5 rounded border border-border-default bg-parchment/30 text-xs text-court-brown focus:outline-none focus:border-brass"
             />
-            Unrepresented Only
-          </label>
-          <label className="inline-flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={detentionOnly}
-              onChange={(e) => setDetentionOnly(e.target.checked)}
-              className="accent-court-brown rounded"
-            />
-            In Custody Only
-          </label>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-court-brown">
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={unrepOnly}
+                onChange={(e) => setUnrepOnly(e.target.checked)}
+                className="accent-court-brown rounded"
+              />
+              Unrepresented Only
+            </label>
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={detentionOnly}
+                onChange={(e) => setDetentionOnly(e.target.checked)}
+                className="accent-court-brown rounded"
+              />
+              In Custody Only
+            </label>
+          </div>
         </div>
       </div>
 
-      {/* Queue Table (Desktop) / Cards (Mobile) */}
+      {/* Queue Table / Mobile Cards */}
       {loading ? (
         <SkeletonTable rows={6} />
       ) : filteredCases.length === 0 ? (
@@ -299,7 +414,6 @@ export function TriagePage() {
         />
       ) : (
         <>
-          {/* Mobile Cards (<640px) */}
           <div className="grid grid-cols-1 gap-3 sm:hidden">
             {filteredCases.map((c) => (
               <div key={c.id} className="bg-surface-white border border-border-default rounded-lg p-4 space-y-3">
@@ -312,7 +426,7 @@ export function TriagePage() {
                 <p className="text-xs text-court-brown-light">{c.courtEstablishment} &bull; {c.actsSections}</p>
                 <div className="flex items-center justify-between text-xs font-mono">
                   <span className="font-semibold text-court-brown">Score: {c.urgencyScore?.toFixed(1)}</span>
-                  <span>{c.isInDetention ? `${c.daysInDetention}d Custody` : 'Out of Custody'}</span>
+                  <span>{c.estimatedLifespan?.formattedYmd || `${c.caseAgeDays}d`} &bull; {c.predictedDurationMins}m</span>
                 </div>
                 <div className="flex items-center gap-2 pt-1">
                   <button
@@ -336,7 +450,6 @@ export function TriagePage() {
             ))}
           </div>
 
-          {/* Desktop / Tablet Table */}
           <div className="hidden sm:block bg-surface-white border border-border-default rounded-xl overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
@@ -346,7 +459,7 @@ export function TriagePage() {
                     <th className="py-3 px-4">Urgency</th>
                     <th className="py-3 px-4">Section 12 Factors</th>
                     <th className="py-3 px-4">Top SHAP Drivers</th>
-                    <th className="py-3 px-4">Est. Time</th>
+                    <th className="py-3 px-4">Lifespan / Slot</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -362,6 +475,9 @@ export function TriagePage() {
                       >
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-2">
+                            {c.districtMlRank && (
+                              <span className="text-xs font-mono text-court-brown-light">#{c.districtMlRank}</span>
+                            )}
                             <Link
                               to={`/cases/${c.id}`}
                               className="font-mono font-semibold text-court-brown hover:text-brass"
@@ -399,28 +515,34 @@ export function TriagePage() {
                             ))}
                           </div>
                           <p className="text-xs text-court-brown-light mt-1">
-                            {c.isInDetention ? `${c.daysInDetention}d in detention` : `${c.daysUnrepresented}d unrepresented`}
+                            {c.isInDetention ? `${c.daysInDetention}d custody` : `${c.daysUnrepresented}d unrepresented`}
                           </p>
                         </td>
 
                         <td className="py-3.5 px-4 max-w-xs">
                           <div className="space-y-1">
-                            {(c.shapExplanation ?? []).slice(0, 3).map((s) => (
-                              <div key={s.feature} className="flex items-center justify-between gap-2 text-xs">
-                                <span className="truncate text-court-brown-light">{s.label}</span>
-                                <span className={`font-mono font-semibold shrink-0 ${s.direction === 'positive' ? 'text-tier-critical' : 'text-status-hearing'}`}>
-                                  {s.direction === 'positive' ? `+${s.value.toFixed(1)}` : s.value.toFixed(1)}
-                                </span>
-                              </div>
-                            ))}
+                            {(c.shapExplanation ?? []).slice(0, 3).map((s) => {
+                              const signed = s.signedValue ?? (s.direction === 'negative' ? -s.value : s.value);
+                              return (
+                                <div key={s.feature} className="flex items-center justify-between gap-2 text-xs">
+                                  <span className="truncate text-court-brown-light">{s.label}</span>
+                                  <span className={`font-mono font-semibold shrink-0 ${signed >= 0 ? 'text-tier-critical' : 'text-status-hearing'}`}>
+                                    {signed >= 0 ? `+${signed.toFixed(1)}` : signed.toFixed(1)}
+                                  </span>
+                                </div>
+                              );
+                            })}
                           </div>
                         </td>
 
                         <td className="py-3.5 px-4 font-mono text-xs text-court-brown whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1">
-                            <Clock size={13} className="text-brass-muted" />
-                            ~{c.predictedDurationMins}m
-                          </span>
+                          <div className="space-y-0.5">
+                            <p className="font-semibold">{c.estimatedLifespan?.formattedYmd || `${c.caseAgeDays}d`}</p>
+                            <p className="inline-flex items-center gap-1 text-court-brown-light">
+                              <Clock size={12} className="text-brass-muted" />
+                              Slot ~{c.predictedDurationMins}m
+                            </p>
+                          </div>
                         </td>
 
                         <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
@@ -438,7 +560,7 @@ export function TriagePage() {
                               className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-court-brown text-parchment text-xs font-semibold hover:bg-court-brown-light transition-colors"
                             >
                               <UserPlus size={13} />
-                              Match Lawyer
+                              Assign Lawyer
                             </button>
                           ) : (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-status-hearing-bg text-status-hearing text-xs font-semibold">
@@ -461,7 +583,12 @@ export function TriagePage() {
       {drawerCase && (
         <>
           <div className="fixed inset-0 z-50 bg-court-brown/30 backdrop-blur-sm" onClick={() => setDrawerCase(null)} />
-          <aside className="fixed top-0 right-0 z-50 h-full w-full max-w-md bg-surface-white shadow-2xl border-l border-border-default flex flex-col">
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="SHAP and Statutory Audit Drawer"
+            className="fixed top-0 right-0 z-50 h-full w-full max-w-md bg-surface-white shadow-2xl border-l border-border-default flex flex-col"
+          >
             <div className="p-5 border-b border-border-default flex items-center justify-between">
               <div>
                 <p className="text-xs font-mono text-brass-muted uppercase">SHAP &amp; Statutory Audit</p>
@@ -483,27 +610,42 @@ export function TriagePage() {
                   <p className="font-heading text-3xl font-bold text-court-brown">
                     {drawerCase.urgencyScore?.toFixed(1)} <span className="text-sm font-normal">/ 100</span>
                   </p>
+                  {drawerCase.estimatedLifespan && (
+                    <p className="text-xs font-mono text-brass-muted mt-1">
+                      Est. Lifespan: {drawerCase.estimatedLifespan.formattedYmd}
+                    </p>
+                  )}
                 </div>
                 <PriorityBadge tier={drawerCase.priorityTier} />
               </div>
 
+              {drawerCase.eligibilityReasons && (
+                <div className="text-xs bg-status-hearing-bg/60 border border-status-hearing/25 rounded-lg p-3 text-court-brown">
+                  <strong className="font-mono uppercase text-[11px] text-status-hearing block mb-1">
+                    Section 12 Eligibility
+                  </strong>
+                  {drawerCase.eligibilityReasons}
+                </div>
+              )}
+
               <div className="space-y-3">
                 <h3 className="text-xs font-mono uppercase tracking-wider text-court-brown-light font-semibold">
-                  Factor-by-Factor Breakdown
+                  Factor-by-Factor SHAP Breakdown
                 </h3>
                 {(drawerCase.shapExplanation ?? []).map((factor) => {
-                  const pct = Math.min(100, Math.abs(factor.value) * 3);
+                  const signed = factor.signedValue ?? (factor.direction === 'negative' ? -factor.value : factor.value);
+                  const pct = Math.min(100, Math.abs(signed) * 3.5);
                   return (
                     <div key={factor.feature} className="space-y-1">
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-medium text-court-brown">{factor.label}</span>
-                        <span className={`font-mono font-semibold ${factor.direction === 'positive' ? 'text-tier-critical' : 'text-status-hearing'}`}>
-                          {factor.direction === 'positive' ? `+${factor.value.toFixed(1)}` : factor.value.toFixed(1)} pts
+                        <span className={`font-mono font-semibold ${signed >= 0 ? 'text-tier-critical' : 'text-status-hearing'}`}>
+                          {signed >= 0 ? `+${signed.toFixed(2)}` : signed.toFixed(2)} pts
                         </span>
                       </div>
                       <div className="h-2 rounded-full bg-parchment-dark overflow-hidden">
                         <div
-                          className={`h-full rounded-full ${factor.direction === 'positive' ? 'bg-tier-critical' : 'bg-status-hearing'}`}
+                          className={`h-full rounded-full ${signed >= 0 ? 'bg-tier-critical' : 'bg-status-hearing'}`}
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -538,7 +680,7 @@ export function TriagePage() {
                   }}
                   className="flex-1 py-2 rounded-md bg-court-brown text-parchment text-sm font-semibold hover:bg-court-brown-light transition-colors"
                 >
-                  Match Lawyer
+                  Assign Lawyer
                 </button>
               )}
             </div>
@@ -550,7 +692,12 @@ export function TriagePage() {
       {matchTargetCase && (
         <>
           <div className="fixed inset-0 z-50 bg-court-brown/40 backdrop-blur-sm" onClick={() => setMatchTargetCase(null)} />
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Assign Panel Advocate"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none"
+          >
             <div className="pointer-events-auto w-full max-w-xl bg-surface-white border border-border-strong rounded-xl shadow-2xl overflow-hidden">
               <div className="p-5 border-b border-border-default flex items-center justify-between">
                 <div>
@@ -655,6 +802,13 @@ export function TriagePage() {
           </div>
         </>
       )}
+
+      <PredictCaseModal
+        key={district}
+        open={predictOpen}
+        onClose={() => setPredictOpen(false)}
+        onCaseCreated={() => refreshQueue()}
+      />
     </div>
   );
 }

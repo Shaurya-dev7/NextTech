@@ -1,7 +1,10 @@
 import { Link } from 'react-router-dom';
 import { CourtEmblem } from './CourtEmblem';
+import { useApp } from '../context/useApp';
 
 export function Footer() {
+  const { isBackendOffline, health } = useApp();
+
   return (
     <footer className="bg-court-brown text-parchment border-t border-brass/30 mt-auto">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 py-12">
@@ -47,16 +50,19 @@ export function Footer() {
             </ul>
           </div>
 
-          {/* Column 4: Pilot Jurisdictions */}
+          {/* Column 4: Pilot Jurisdictions & Runtime */}
           <div>
             <h3 className="font-heading text-sm font-semibold text-brass-light uppercase tracking-wider mb-3">
-              Pilot Jurisdictions
+              Runtime &amp; Jurisdictions
             </h3>
             <div className="space-y-2 text-xs text-parchment-dark/80">
-              <p className="font-medium text-parchment">Khordha (Bhubaneswar)</p>
-              <p>District &amp; Sessions Court, CJM, Family &amp; Civil Divisions</p>
-              <p className="font-medium text-parchment pt-1">Cuttack</p>
-              <p>District &amp; Sessions Court, CJM &amp; SDJM Divisions</p>
+              <p className="font-medium text-parchment">Khordha (Bhubaneswar) &amp; Cuttack</p>
+              <p>District &amp; Sessions, CJM, SDJM, Family &amp; Civil Divisions</p>
+              <p className="font-mono pt-1 text-brass-light">
+                {isBackendOffline
+                  ? 'Status: Offline Fallback (Start FastAPI on :8000)'
+                  : `Status: Live (${health?.casesLoaded ?? 1000} Cases • ${health?.nemotronMode === 'nvidia_nim' ? 'Nemotron NIM' : 'Fallback'})`}
+              </p>
             </div>
           </div>
         </div>

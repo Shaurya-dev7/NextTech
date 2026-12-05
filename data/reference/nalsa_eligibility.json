@@ -1,0 +1,74 @@
+{
+  "statute": "Legal Services Authorities Act, 1987 - Section 12 (with OSLSA Odisha Rules)",
+  "income_ceiling_inr_odisha": 300000,
+  "vulnerable_categories": {
+    "SC": {
+      "label": "Scheduled Caste (Section 12(a))",
+      "statute_ref": "Section 12(a)",
+      "auto_eligible": true,
+      "urgency_weight": 15
+    },
+    "ST": {
+      "label": "Scheduled Tribe (Section 12(a))",
+      "statute_ref": "Section 12(a)",
+      "auto_eligible": true,
+      "urgency_weight": 15
+    },
+    "WOMAN": {
+      "label": "Woman (Section 12(c))",
+      "statute_ref": "Section 12(c)",
+      "auto_eligible": true,
+      "urgency_weight": 12
+    },
+    "CHILD": {
+      "label": "Child / Juvenile (Section 12(c))",
+      "statute_ref": "Section 12(c)",
+      "auto_eligible": true,
+      "urgency_weight": 15
+    },
+    "DISABLED": {
+      "label": "Person with Disability (Section 12(d))",
+      "statute_ref": "Section 12(d)",
+      "auto_eligible": true,
+      "urgency_weight": 14
+    },
+    "VICTIM": {
+      "label": "Victim of Trafficking / Mass Disaster / Violence (Section 12(b),(e))",
+      "statute_ref": "Section 12(b),(e)",
+      "auto_eligible": true,
+      "urgency_weight": 14
+    },
+    "INDUSTRIAL_WORKMAN": {
+      "label": "Industrial Workman (Section 12(f))",
+      "statute_ref": "Section 12(f)",
+      "auto_eligible": true,
+      "urgency_weight": 10
+    },
+    "CUSTODY": {
+      "label": "In Judicial Custody / Undertrial Detainee (Section 12(g))",
+      "statute_ref": "Section 12(g)",
+      "auto_eligible": true,
+      "urgency_weight": 15
+    },
+    "BPL": {
+      "label": "Below Poverty Line / Income <= INR 3,00,000 (Section 12(h) Odisha)",
+      "statute_ref": "Section 12(h)",
+      "auto_eligible": true,
+      "urgency_weight": 13
+    }
+  },
+  "urgency_formula_caps": {
+    "detention_max": 30,
+    "unrepresented_max": 20,
+    "vulnerability_max": 15,
+    "adjournments_max": 15,
+    "case_age_max": 10,
+    "bert_severity_max": 10
+  },
+  "priority_tiers": {
+    "CRITICAL": { "min": 80.0, "max": 100.0 },
+    "HIGH": { "min": 60.0, "max": 79.99 },
+    "MEDIUM": { "min": 40.0, "max": 59.99 },
+    "ROUTINE": { "min": 0.0, "max": 39.99 }
+  }
+}

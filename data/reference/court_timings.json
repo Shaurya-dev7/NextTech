@@ -1,0 +1,52 @@
+{
+  "jurisdiction": "Odisha District Courts (Pilot: Khordha/Bhubaneswar & Cuttack)",
+  "default_buffer_pct": 0.15,
+  "allowed_buffer_range": [0.05, 0.30],
+  "sitting_modes": {
+    "STANDARD": {
+      "label": "Standard Court Sitting",
+      "overall_window": "10:30 AM - 05:00 PM",
+      "recess": "01:30 PM - 02:00 PM",
+      "morning_start": "11:00",
+      "morning_capacity_mins": 150,
+      "afternoon_start": "14:00",
+      "afternoon_capacity_mins": 180
+    },
+    "SUMMER_MORNING": {
+      "label": "Odisha Summer Morning Sitting (April - June)",
+      "overall_window": "07:00 AM - 01:00 PM",
+      "recess": "10:00 AM - 10:30 AM",
+      "morning_start": "07:30",
+      "morning_capacity_mins": 150,
+      "afternoon_start": "10:30",
+      "afternoon_capacity_mins": 150
+    }
+  },
+  "stage_baseline_durations_mins": {
+    "SUMMONS_DEFECTS": 8,
+    "OFFICE_SCRUTINY": 6,
+    "APPEARANCE": 10,
+    "ADMISSION": 12,
+    "CHARGESHEET_AWAITED": 8,
+    "BAIL": 22,
+    "CHARGE": 20,
+    "ORDER": 10,
+    "HEARING": 28,
+    "EVIDENCE": 45,
+    "ARGUMENTS": 38,
+    "JUDGEMENT": 25,
+    "OTHER": 15
+  },
+  "pilot_districts": {
+    "KHORDHA_BBSR": {
+      "state_code": 11,
+      "dist_code": 8,
+      "label": "Khordha (Bhubaneswar)"
+    },
+    "CUTTACK": {
+      "state_code": 11,
+      "dist_code": 1,
+      "label": "Cuttack"
+    }
+  }
+}
