@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 from fastapi.testclient import TestClient
 from supabase import create_client
 
-from src.app.main import app, store
+from src.app.main import app
 from src.app.state_store import _is_usable_secret
 from src.app.supabase_mapper import to_db_uuid
 

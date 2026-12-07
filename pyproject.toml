@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nyayasetu-odisha"
+version = "1.1.0"
+description = "Legal Aid Case Triage and Dynamic Cause-List Scheduling for Odisha District Courts (TX-LAW-01)"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [
+  { name = "Shaurya Deep Rai" },
+]
+keywords = [
+  "legal-tech",
+  "civic-tech",
+  "inlegalbert",
+  "xgboost",
+  "shap",
+  "or-tools",
+  "fastapi",
+  "odisha",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v --tb=short"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+exclude = [".venv", "frontend", "models", "data"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+ignore = ["E501", "E712"]

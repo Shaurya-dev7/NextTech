@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 280" width="100%" role="img" aria-label="NyayaSetu Odisha Animated Header">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070D1F"/>
+      <stop offset="55%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#13223F"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.1"/>
+      <stop offset="50%" stop-color="#FBBF24" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.8"/>
+    </linearGradient>
+    <linearGradient id="titleGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="65%" stop-color="#FDE68A"/>
+      <stop offset="100%" stop-color="#7DD3FC"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1E293B" stroke-width="1" stroke-opacity="0.55"/>
+    </pattern>
+  </defs>
+
+  <style>
+    .title { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-weight: 800; font-size: 46px; fill: url(#titleGrad); letter-spacing: -0.8px; }
+    .subtitle { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-weight: 500; font-size: 18px; fill: #CBD5E1; letter-spacing: 0.2px; }
+    .pill-text { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-weight: 600; font-size: 12px; fill: #FDE68A; letter-spacing: 1px; }
+    .stat-label { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; fill: #94A3B8; }
+    .stat-val { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-weight: 700; font-size: 15px; fill: #38BDF8; }
+    @keyframes pulseDot {
+      0%, 100% { r: 4; opacity: 1; }
+      50% { r: 6.5; opacity: 0.45; }
+    }
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -120; }
+    }
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-5px); }
+    }
+    .flow-line { stroke-dasharray: 10 10; animation: dashFlow 4s linear infinite; }
+    .pulse { animation: pulseDot 2.2s ease-in-out infinite; }
+    .float-icon { animation: floatSlow 5s ease-in-out infinite; }
+  </style>
+
+  <!-- Base Card -->
+  <rect x="4" y="4" width="1192" height="272" rx="18" fill="url(#bgGrad)" stroke="#334155" stroke-width="1.5"/>
+  <rect x="4" y="4" width="1192" height="272" rx="18" fill="url(#grid)" opacity="0.6"/>
+
+  <!-- Subtle Glow Orbs -->
+  <circle cx="170" cy="140" r="130" fill="#F59E0B" opacity="0.06"/>
+  <circle cx="1020" cy="110" r="160" fill="#38BDF8" opacity="0.07"/>
+
+  <!-- Animated Bridge Arcs -->
+  <path d="M 60 225 Q 600 135 1140 225" fill="none" stroke="url(#goldGrad)" stroke-width="2" opacity="0.45"/>
+  <path d="M 60 232 Q 600 155 1140 232" fill="none" stroke="#38BDF8" stroke-width="1.5" opacity="0.35" class="flow-line"/>
+
+  <!-- Judicial Scales Emblem (Left) -->
+  <g transform="translate(88, 72)" class="float-icon">
+    <circle cx="52" cy="60" r="50" fill="#0F172A" stroke="#F59E0B" stroke-width="1.8" stroke-opacity="0.7"/>
+    <circle cx="52" cy="60" r="42" fill="none" stroke="#38BDF8" stroke-width="1" stroke-dasharray="4 4" stroke-opacity="0.45"/>
+    <!-- Scales -->
+    <line x1="52" y1="24" x2="52" y2="92" stroke="#FBBF24" stroke-width="3" stroke-linecap="round"/>
+    <line x1="34" y1="92" x2="70" y2="92" stroke="#FBBF24" stroke-width="3" stroke-linecap="round"/>
+    <line x1="22" y1="38" x2="82" y2="38" stroke="#FDE68A" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M 22 38 L 13 62 L 31 62 Z" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M 82 38 L 73 62 L 91 62 Z" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="52" cy="24" r="4" fill="#FBBF24" filter="url(#glow)"/>
+  </g>
+
+  <!-- Project Pill -->
+  <rect x="220" y="54" width="335" height="28" rx="14" fill="#1E293B" stroke="#F59E0B" stroke-opacity="0.5"/>
+  <circle cx="238" cy="68" r="4" fill="#10B981" class="pulse"/>
+  <text x="252" y="72" class="pill-text">TX-LAW-01 · ODISHA DISTRICT COURTS</text>
+
+  <!-- Main Heading -->
+  <text x="220" y="132" class="title">NyayaSetu Odisha</text>
+  <text x="220" y="166" class="subtitle">Neuro-Symbolic Legal Aid Triage &amp; Dynamic Cause-List Scheduling Engine</text>
+
+  <!-- Bottom Metrics Strip -->
+  <g transform="translate(220, 194)">
+    <rect x="0" y="0" width="215" height="46" rx="10" fill="#0B1222" stroke="#1E293B"/>
+    <text x="14" y="18" class="stat-label">NLP + TABULAR ML</text>
+    <text x="14" y="36" class="stat-val">InLegalBERT + XGBoost</text>
+
+    <rect x="230" y="0" width="215" height="46" rx="10" fill="#0B1222" stroke="#1E293B"/>
+    <text x="244" y="18" class="stat-label">BOUNDED AI AGENT</text>
+    <text x="244" y="36" class="stat-val">NVIDIA Nemotron 3.5</text>
+
+    <rect x="460" y="0" width="215" height="46" rx="10" fill="#0B1222" stroke="#1E293B"/>
+    <text x="474" y="18" class="stat-label">CONSTRAINT SOLVER</text>
+    <text x="474" y="36" class="stat-val">Google OR-Tools CP-SAT</text>
+
+    <rect x="690" y="0" width="225" height="46" rx="10" fill="#0B1222" stroke="#1E293B"/>
+    <text x="704" y="18" class="stat-label">PILOT DISTRICTS</text>
+    <text x="704" y="36" class="stat-val" style="fill:#FBBF24;">Khordha (BBSR) &amp; Cuttack</text>
+  </g>
+
+  <!-- Traveling Signal Particle -->
+  <circle r="4" fill="#FBBF24" filter="url(#glow)">
+    <animateMotion dur="5s" repeatCount="indefinite" path="M 60 225 Q 600 135 1140 225"/>
+  </circle>
+</svg>

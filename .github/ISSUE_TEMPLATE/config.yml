@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security & Privacy Policy
+    url: https://github.com/Shaurya-dev7/NextTech/blob/main/SECURITY.md
+    about: Read our Zero-PII & vulnerability disclosure guidelines before filing security issues.
+  - name: Architecture & PRD Docs
+    url: https://github.com/Shaurya-dev7/NextTech/blob/main/ARCHITECTURE.md
+    about: Review the Neuro-Symbolic + OR-Tools system architecture and API design.

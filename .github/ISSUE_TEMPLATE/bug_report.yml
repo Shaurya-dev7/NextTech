@@ -1,0 +1,48 @@
+name: Bug Report
+description: Report a bug in NyayaSetu Odisha (API, ML pipeline, OR-Tools scheduler, or React UI)
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! Please verify no sensitive `.env` credentials or real litigant PII are included.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Component
+      options:
+        - FastAPI Backend (`src/app/`)
+        - ML / InLegalBERT Pipeline (`src/ml/`)
+        - OR-Tools Scheduler / Matcher (`src/scheduler/`)
+        - Nemotron Triage Agent (`src/agent/`)
+        - React Frontend (`frontend/`)
+        - Deployment / Docker / Vercel
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug
+      description: A clear and concise description of what happened vs. what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start backend with `uvicorn src.app.main:app --port 8000`
+        2. Send POST to `/api/scheduler/optimize` with ...
+        3. Observe error ...
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: |
+        - OS: Windows 11 / Ubuntu 24.04
+        - Python: 3.11
+        - Node: 22
+        - State Store Mode: local_csv / supabase

@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="100%" role="img" aria-label="NyayaSetu Odisha Impact Benchmark Metrics">
+  <defs>
+    <linearGradient id="mBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0A1124"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="barGreen" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="barBlue" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="barGold" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#D97706"/>
+      <stop offset="100%" stop-color="#FBBF24"/>
+    </linearGradient>
+  </defs>
+
+  <style>
+    .title { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-weight: 700; font-size: 18px; fill: #F8FAFC; }
+    .sub { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; fill: #94A3B8; letter-spacing: 0.7px; }
+    .klabel { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-weight: 600; font-size: 13.5px; fill: #E2E8F0; }
+    .kdelta { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; font-size: 12px; fill: #34D399; }
+    .kold { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; fill: #94A3B8; }
+    .knew { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-weight: 800; font-size: 26px; fill: #F8FAFC; }
+  </style>
+
+  <rect x="4" y="4" width="1192" height="292" rx="16" fill="url(#mBg)" stroke="#1E293B" stroke-width="1.5"/>
+
+  <text x="32" y="38" class="title">Empirical System Impact — Manual FIFO Baseline vs. NyayaSetu Odisha</text>
+  <text x="32" y="56" class="sub">GROUNDED IN 256,311 ODISHA DDL RECORDS · 39,547 KHORDHA &amp; CUTTACK CASES · VERIFIED VIA SYSTEM QUALITY AUDIT</text>
+
+  <!-- Card 1: Morning Utilization -->
+  <g transform="translate(32, 82)">
+    <rect width="266" height="184" rx="12" fill="#111C33" stroke="#1E293B" stroke-width="1.2"/>
+    <text x="18" y="28" class="klabel">Morning Session Utilization</text>
+    <text x="18" y="68" class="knew">84.0%</text>
+    <text x="112" y="66" class="kdelta">+30.0 pts</text>
+    <text x="18" y="92" class="kold">Baseline FIFO: 54.0%</text>
+
+    <rect x="18" y="114" width="230" height="8" rx="4" fill="#1E293B"/>
+    <rect x="18" y="114" width="124" height="8" rx="4" fill="#64748B"/>
+    <rect x="18" y="134" width="230" height="10" rx="5" fill="#1E293B"/>
+    <rect x="18" y="134" width="193" height="10" rx="5" fill="url(#barGreen)">
+      <animate attributeName="width" from="0" to="193" dur="1.4s" fill="freeze"/>
+    </rect>
+    <text x="18" y="166" class="sub">OR-TOOLS 15% BUFFER ENFORCED</text>
+  </g>
+
+  <!-- Card 2: Afternoon Spillover -->
+  <g transform="translate(322, 82)">
+    <rect width="266" height="184" rx="12" fill="#111C33" stroke="#1E293B" stroke-width="1.2"/>
+    <text x="18" y="28" class="klabel">Afternoon Spillover Rate</text>
+    <text x="18" y="68" class="knew">5.8%</text>
+    <text x="96" y="66" class="kdelta">-84.9% drop</text>
+    <text x="18" y="92" class="kold">Baseline FIFO: 38.5%</text>
+
+    <rect x="18" y="114" width="230" height="8" rx="4" fill="#1E293B"/>
+    <rect x="18" y="114" width="175" height="8" rx="4" fill="#EF4444" opacity="0.7"/>
+    <rect x="18" y="134" width="230" height="10" rx="5" fill="#1E293B"/>
+    <rect x="18" y="134" width="28" height="10" rx="5" fill="url(#barBlue)">
+      <animate attributeName="width" from="175" to="28" dur="1.4s" fill="freeze"/>
+    </rect>
+    <text x="18" y="166" class="sub">ZERO UNPLANNED OVERFLOW</text>
+  </g>
+
+  <!-- Card 3: Duration MAE -->
+  <g transform="translate(612, 82)">
+    <rect width="266" height="184" rx="12" fill="#111C33" stroke="#1E293B" stroke-width="1.2"/>
+    <text x="18" y="28" class="klabel">Hearing Duration MAE</text>
+    <text x="18" y="68" class="knew">2.24 min</text>
+    <text x="142" y="66" class="kdelta">-90.8% err</text>
+    <text x="18" y="92" class="kold">Baseline Estimate: 24.3 min</text>
+
+    <rect x="18" y="114" width="230" height="8" rx="4" fill="#1E293B"/>
+    <rect x="18" y="114" width="205" height="8" rx="4" fill="#64748B"/>
+    <rect x="18" y="134" width="230" height="10" rx="5" fill="#1E293B"/>
+    <rect x="18" y="134" width="20" height="10" rx="5" fill="url(#barBlue)">
+      <animate attributeName="width" from="205" to="20" dur="1.4s" fill="freeze"/>
+    </rect>
+    <text x="18" y="166" class="sub">INLEGALBERT + XGBOOST REGRESSOR</text>
+  </g>
+
+  <!-- Card 4: SC/ST Legal Aid Wait -->
+  <g transform="translate(902, 82)">
+    <rect width="266" height="184" rx="12" fill="#111C33" stroke="#1E293B" stroke-width="1.2"/>
+    <text x="18" y="28" class="klabel">SC/ST Legal Aid Wait</text>
+    <text x="18" y="68" class="knew">3.2 days</text>
+    <text x="136" y="66" class="kdelta">-82.6% wait</text>
+    <text x="18" y="92" class="kold">Baseline Wait: 18.4 days</text>
+
+    <rect x="18" y="114" width="230" height="8" rx="4" fill="#1E293B"/>
+    <rect x="18" y="114" width="190" height="8" rx="4" fill="#64748B"/>
+    <rect x="18" y="134" width="230" height="10" rx="5" fill="#1E293B"/>
+    <rect x="18" y="134" width="34" height="10" rx="5" fill="url(#barGold)">
+      <animate attributeName="width" from="190" to="34" dur="1.4s" fill="freeze"/>
+    </rect>
+    <text x="18" y="166" class="sub">SECTION 12 EQUITY PRIORITIZATION</text>
+  </g>
+</svg>

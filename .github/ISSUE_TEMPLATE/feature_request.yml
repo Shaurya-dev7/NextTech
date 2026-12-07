@@ -1,0 +1,29 @@
+name: Feature Request
+description: Propose a new capability or enhancement for NyayaSetu Odisha
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Judicial / Operational Problem
+      description: What bottleneck in legal-aid triage, cause-list scheduling, or litigant transparency does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the expected workflow, API changes, or UI updates.
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Suggested Priority
+      options:
+        - P0 - Critical (Blocking MVP / Statutory Compliance)
+        - P1 - High (Significant Civic Impact)
+        - P2 - Nice to Have
+    validations:
+      required: true
